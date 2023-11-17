@@ -5,6 +5,7 @@ Based on our [[Public API]], changes can be easily categorized.
 ## Major changes
 
 - A contract was removed.
+- A deployment script was removed.
 - A contract was changed, causing a redeployment.
 - A deployment script was changed, causing a redeployment.
 
