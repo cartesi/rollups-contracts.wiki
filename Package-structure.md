@@ -1,8 +1,12 @@
-The `@cartesi/rollups` package has the following structure:
+## General Structure
 
-- `contracts/`: Source code in Solidity
-- `dist/src/`: Bindings for `ethers.js`
-- `dist/deploy/`: Deployment scripts
-- `deployments/`: Addresses, ABIs, and extra info
-- `export/abi/`: Addresses, and ABIs
-- `export/artifacts/`: Addresses, ABIs, and extra info
+The [package](https://www.npmjs.com/package/@cartesi/rollups) has the following structure:
+
+- `contracts` — Solidity contracts
+- `dist`
+  - `src` — JavaScript and TypeScript bindings
+  - `deploy` — Deployment scripts
+- `deployments` — Verbose deployment files
+- `export`
+  - `abi` — Slim deployment files
+  - `artifacts` — Contract artifacts
