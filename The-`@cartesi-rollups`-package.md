@@ -1,4 +1,4 @@
-The public API of the `@cartesi/rollups` package, as required by the [Semantic Versioning](https://semver.org/) specification, is made of:
+The `@cartesi/rollups` package has the following structure:
 
 - `contracts/`: Source code in Solidity
 - `dist/src/`: Bindings for `ethers.js`
