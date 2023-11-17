@@ -1,5 +1,3 @@
-## General Structure
-
 The [package](https://www.npmjs.com/package/@cartesi/rollups) has the following structure:
 
 - `contracts` — Solidity contracts
