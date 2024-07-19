@@ -10,5 +10,3 @@ Every release, we deploy the contracts to all supported networks listed below:
 | Arbitrum Sepolia | 421614 |
 | Base | 8453 |
 | Base Sepolia | 84532 |
-
-If the network you'd like to deploy your application to is not included in this list
