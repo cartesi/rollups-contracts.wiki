@@ -31,7 +31,9 @@ In SDK v1, ERC-20 token deposit inputs start with a 1-byte Boolean field which i
 }
 ```
 
-We realized this design could lead to programming errors, in which failed transactions would being accepted, in case this field is not checked. So, in SDK v2, we modified the ERC-20 portal to only add inputs for successful transactions. With this change, the `success` field would always be true. So, to avoid confusion and save space, we removed it.
+We realized this design could lead to programming errors, in which this field is not checked, and failed transactions could be wrongfully accepted.
+
+To solve this issue, in SDK v2, we modified the ERC-20 portal to only accept successful transactions. With this change, the `success` field would always be true. So, to avoid confusion and save space, we removed it.
 
 ```ts
 { 
