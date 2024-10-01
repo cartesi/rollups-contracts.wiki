@@ -66,7 +66,7 @@ In SDK v2, we have removed this function in favor of a simpler way, which uses t
 ```
 
 > [!NOTE]
-> This value field can be used to call payable functions on smart contracts.
+> This value field can be used to pass Ether to [payable](https://solidity-by-example.org/payable/) functions.
 
 ## Application address
 
