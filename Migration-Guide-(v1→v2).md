@@ -4,6 +4,12 @@ Not all breaking changes affect all applications.
 
 To identify which breaking changes might affect your application, see if any of the following cases apply.
 
+### My back-end...
+
+- handles ERC-20 token deposit inputs. See the [ERC-20 token deposit inputs](#erc-20-token-deposit-inputs) section.
+- handles application address relay inputs. See the [Application address](#application-address) section.
+- generates Ether withdrawal vouchers. See the [Ether withdrawal vouchers](#ether-withdrawal-vouchers) section.
+
 ### My front-end....
 
 - validates notices. See the [Outputs](#outputs) section.
@@ -11,11 +17,81 @@ To identify which breaking changes might affect your application, see if any of 
 - listens to voucher execution events. See the [Outputs](#outputs) section.
 - or checks if a voucher was executed. See the [Outputs](#outputs) section.
 
-### My back-end...
+## ERC-20 token deposit inputs
 
-- handles ERC-20 token deposit inputs. See the [ERC-20 token deposit inputs](#erc-20-token-deposit-inputs) section.
-- handles application address relay inputs. See the [Application address](#application-address) section.
-- generates Ether withdrawal vouchers. See the [Ether withdrawal vouchers](#ether-withdrawal-vouchers) section.
+In SDK v1, ERC-20 token deposit inputs start with a 1-byte Boolean field which indicates whether the transfer was successful or not.
+
+```ts
+{
+    success: Byte[1],
+    tokenAddress: Byte[20],
+    senderAddress: Byte[20],
+    amount: Byte[32],
+    execLayerData: Byte[],
+}
+```
+
+We realized this design could lead to programming errors, in which failed transactions would being accepted, in case this field is not checked. So, in SDK v2, we modified the ERC-20 portal to only add inputs for successful transactions. With this change, the `success` field would always be true. So, to avoid confusion and save space, we removed it.
+
+```ts
+{ 
+    tokenAddress: Byte[20],
+    senderAddress: Byte[20],
+    amount: Byte[32],
+    execLayerData: Byte[],
+}
+```
+
+## Ether withdrawal vouchers
+
+In SDK v1, Ether withdrawals were issued as vouchers targeting the application contract, and calling the `withdrawEther` function.
+
+```ts
+{
+    destination: applicationAddress,
+    payload: abi.encodeWithSignature("withdrawEther(address,uint256)", recipient, value),
+}
+```
+
+In SDK v2, we have removed this function in favor of a simpler way, which is to use the new `value` field added to vouchers.
+
+```ts
+{
+    destination: recipient,
+    payload: "0x",
+    value: value,
+}
+```
+
+> [!NOTE]
+> This value field can be used to call payable functions on smart contracts.
+
+## Application address
+
+In SDK v1, the application address could be sent to the machine via an input through the `DAppAddressRelay` contract.
+
+In SDK v2, however, the application address has been added to the input metadata. Therefore, it's available in every input.
+This change allowed us to remove the `DAppAddressRelay` contract.
+
+Here is an example of a finish request response, according to the OpenAPI interface of the Rollup HTTP server ([source](https://github.com/cartesi/openapi-interfaces/blob/main/rollup.yaml)). Here, the field of interest is `data.metadata.app_contract`.
+
+```json
+{
+  "request_type": "advance_state",
+  "data": {
+    "metadata": {
+      "chain_id": 42,
+      "app_contract": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
+      "msg_sender": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
+      "input_index": 123,
+      "block_number": 10000000,
+      "block_timestamp": 1588598533000,
+      "prev_randao": "0x0000000000000000000000000000000000000000000000000000000000000001"
+    },
+    "payload": "0xdeadbeef"
+  }
+}
+```
 
 ## Outputs
 
@@ -131,80 +207,4 @@ So, the now-called `wasOutputExecuted` function just receives the output index.
 function wasOutputExecuted(
     uint256 outputIndex
 ) external view returns (bool);
-```
-
-## ERC-20 token deposit inputs
-
-In SDK v1, ERC-20 token deposit inputs start with a 1-byte Boolean field which indicates whether the transfer was successful or not.
-
-```ts
-{
-    success: Byte[1],
-    tokenAddress: Byte[20],
-    senderAddress: Byte[20],
-    amount: Byte[32],
-    execLayerData: Byte[],
-}
-```
-
-We realized this design could lead to programming errors, in which failed transactions would being accepted, in case this field is not checked. So, in SDK v2, we modified the ERC-20 portal to only add inputs for successful transactions. With this change, the `success` field would always be true. So, to avoid confusion and save space, we removed it.
-
-```ts
-{ 
-    tokenAddress: Byte[20],
-    senderAddress: Byte[20],
-    amount: Byte[32],
-    execLayerData: Byte[],
-}
-```
-
-## Ether withdrawal vouchers
-
-In SDK v1, Ether withdrawals were issued as vouchers targeting the application contract, and calling the `withdrawEther` function.
-
-```ts
-{
-    destination: applicationAddress,
-    payload: abi.encodeWithSignature("withdrawEther(address,uint256)", recipient, value),
-}
-```
-
-In SDK v2, we have removed this function in favor of a simpler way, which is to use the new `value` field added to vouchers.
-
-```ts
-{
-    destination: recipient,
-    payload: "0x",
-    value: value,
-}
-```
-
-> [!NOTE]
-> This value field can be used to call payable functions on smart contracts.
-
-## Application address
-
-In SDK v1, the application address could be sent to the machine via an input through the `DAppAddressRelay` contract.
-
-In SDK v2, however, the application address has been added to the input metadata. Therefore, it's available in every input.
-This change allowed us to remove the `DAppAddressRelay` contract.
-
-Here is an example of a finish request response, according to the OpenAPI interface of the Rollup HTTP server ([source](https://github.com/cartesi/openapi-interfaces/blob/main/rollup.yaml)). Here, the field of interest is `data.metadata.app_contract`.
-
-```json
-{
-  "request_type": "advance_state",
-  "data": {
-    "metadata": {
-      "chain_id": 42,
-      "app_contract": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
-      "msg_sender": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
-      "input_index": 123,
-      "block_number": 10000000,
-      "block_timestamp": 1588598533000,
-      "prev_randao": "0x0000000000000000000000000000000000000000000000000000000000000001"
-    },
-    "payload": "0xdeadbeef"
-  }
-}
 ```
