@@ -1,4 +1,4 @@
-## :thinking: What affects me?
+## 🤔 What affects me?
 
 Not all breaking changes affect all applications.
 
