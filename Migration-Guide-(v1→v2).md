@@ -1,3 +1,22 @@
+## :thinking: What affects me?
+
+Not all breaking changes affect all applications.
+
+To identify which breaking changes might affect your application, see if any of the following cases apply.
+
+### My front-end....
+
+- validates notices. See the [Outputs](#outputs) section.
+- executes vouchers. See the [Outputs](#outputs) section.
+- listens to voucher execution events. See the [Outputs](#outputs) section.
+- or checks if a voucher was executed. See the [Outputs](#outputs) section.
+
+### My back-end...
+
+- handles ERC-20 token deposit inputs. See the [ERC-20 token deposit inputs](#erc-20-token-deposit-inputs) section.
+- handles application address relay inputs. See the [Application address](#application-address) section.
+- generates Ether withdrawal vouchers. See the [Ether withdrawal vouchers](#ether-withdrawal-vouchers) section.
+
 ## Outputs
 
 In SDK v1, the only types of verifiable outputs the machine could generate were notices and vouchers.
@@ -168,4 +187,22 @@ In SDK v2, we have removed this function in favor of a simpler way, which is to 
 In SDK v1, the application address could be sent to the machine via an input through the `DAppAddressRelay` contract.
 
 In SDK v2, however, the application address has been added to the input metadata. Therefore, it's available since the first input.
-This change allowed us to remove the `DAppAddressRelay` contract.
+This change allowed us to remove the `DAppAddressRelay` contract. Here is an example of a finish request response, according to the OpenAPI interface of the Rollup HTTP server ([source](https://github.com/cartesi/openapi-interfaces/blob/main/rollup.yaml)).
+
+```json
+{
+  "request_type": "advance_state",
+  "data": {
+    "metadata": {
+      "chain_id": 42,
+      "app_contract": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
+      "msg_sender": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
+      "input_index": 123,
+      "block_number": 10000000,
+      "block_timestamp": 1588598533000,
+      "prev_randao": "0x0000000000000000000000000000000000000000000000000000000000000001"
+    },
+    "payload": "0xdeadbeef"
+  }
+}
+```
