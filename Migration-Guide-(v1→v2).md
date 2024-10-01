@@ -186,8 +186,10 @@ In SDK v2, we have removed this function in favor of a simpler way, which is to 
 
 In SDK v1, the application address could be sent to the machine via an input through the `DAppAddressRelay` contract.
 
-In SDK v2, however, the application address has been added to the input metadata. Therefore, it's available since the first input.
-This change allowed us to remove the `DAppAddressRelay` contract. Here is an example of a finish request response, according to the OpenAPI interface of the Rollup HTTP server ([source](https://github.com/cartesi/openapi-interfaces/blob/main/rollup.yaml)).
+In SDK v2, however, the application address has been added to the input metadata. Therefore, it's available in every input.
+This change allowed us to remove the `DAppAddressRelay` contract.
+
+Here is an example of a finish request response, according to the OpenAPI interface of the Rollup HTTP server ([source](https://github.com/cartesi/openapi-interfaces/blob/main/rollup.yaml)). Here, the field of interest is `data.metadata.app_contract`.
 
 ```json
 {
