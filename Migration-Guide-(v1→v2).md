@@ -1,0 +1,171 @@
+## Outputs
+
+In SDK v1, the only types of verifiable outputs the machine could generate were notices and vouchers.
+Each output type was stored in different buffers inside the machine, and in different trees of the proof structure.
+With this design, adding or modifying output types would require changes throughout the SDK.
+
+In SDK v2, vouchers and notices are stored in the same buffer inside the machine, and in the same tree of the proof structure.
+To distinguish between outputs of different types, they are encoded as Solidity function calls, each with its own signature.
+Any output can be validated, using the new proof structure, and only outputs of certain types can be executed.
+Which outputs can be executed depends solely on what is implemented in the application contract.
+Currently, the only executable output types are the traditional `CALL` vouchers, and the newly-added `DELEGATECALL` vouchers.
+
+With this generalization, the API for validating and executing outputs has changed dramatically.
+Adapting to the new API, however, should be possible nevertheless.
+In the following subsections, we will go into further details.
+
+### Encoding
+
+Outputs are encoded as Solidity function calls.
+For supported signatures, see the [`Outputs`](https://github.com/cartesi/rollups-contracts/blob/v2.0.0-rc.9/contracts/common/Outputs.sol) interface.
+
+### Proofs
+
+The proof structure, as well as validator claims, have changed significantly.
+However, those are internal changes which should not impact application developers.
+Just make sure, when validating or executing outputs, to use the proofs provided as-is by the GraphQL server.
+
+### Validation
+
+In SDK v1, only notices could be validated through the `validateNotice` function.
+
+```solidity
+function validateNotice(
+    bytes calldata notice,
+    Proof calldata proof
+) external view returns (bool success);
+```
+
+In SDK v2, any output can be validated with the function `validateOutput`.
+
+```solidity
+function validateOutput(
+    bytes calldata output,
+    OutputValidityProof calldata proof
+) external view;
+```
+
+Here, note that the `output` parameter is a Solidity-encoded function call.
+We removed the Boolean return value to avoid confusion, as it would either return `true` or revert.
+
+### Execution (action)
+
+In SDK v1, only vouchers could be executed through the `executeVoucher` function.
+
+```solidity
+function executeVoucher(
+    address destination,
+    bytes calldata payload,
+    Proof calldata proof
+) external returns (bool);
+```
+
+In SDK v2, besides the traditional `CALL` vouchers, we've added support to `DELEGATECALL` vouchers.
+These can be executed through the `executeOutput` function.
+
+```solidity
+function executeOutput(
+    bytes calldata output,
+    OutputValidityProof calldata proof
+) external;
+```
+
+Here, the `output` parameter is also the Solidity-encoded function call.
+We have also removed the Boolean return value for the same reason as for the validation entry point.
+
+### Execution (event)
+
+In SDK v1, whenever a voucher was executed, a `VoucherExecution` event would be emitted.
+
+```solidity
+event VoucherExecuted(uint256 voucherId);
+```
+
+This `voucherId` was kind of opaque. In reality, it was a combination of the input index and the output index.
+
+In SDK v2, this event was renamed as `OutputExecuted`, and the parameters have also changed.
+
+```solidity
+event OutputExecuted(uint64 outputIndex, bytes output);
+```
+
+Instead of a "voucher ID", the new event includes the output index, and the output itself.
+
+Notice how outputs are now fully identified by the output index, and don't rely on the input index to be unique.
+This means that output indices are ever-increasing.
+
+### Execution (check)
+
+In SDK v1, one could check whether a voucher has been executed already by calling the `wasVoucherExecuted` function.
+
+```solidity
+function wasVoucherExecuted(
+    uint256 inputIndex,
+    uint256 outputIndexWithinInput
+) external view returns (bool executed);
+```
+
+In SDK v2, outputs are no longer attached to the inputs that generated them.
+So, the now-called `wasOutputExecuted` function just receives the output index.
+
+```solidity
+function wasOutputExecuted(
+    uint256 outputIndex
+) external view returns (bool);
+```
+
+## ERC-20 token deposit inputs
+
+In SDK v1, ERC-20 token deposit inputs start with a 1-byte Boolean field which indicates whether the transfer was successful or not.
+
+```ts
+{
+    success: Byte[1],
+    tokenAddress: Byte[20],
+    senderAddress: Byte[20],
+    amount: Byte[32],
+    execLayerData: Byte[],
+}
+```
+
+We realized this design could lead to programming errors, in which failed transactions would being accepted, in case this field is not checked. So, in SDK v2, we modified the ERC-20 portal to only add inputs for successful transactions. With this change, the `success` field would always be true. So, to avoid confusion and save space, we removed it.
+
+```ts
+{ 
+    tokenAddress: Byte[20],
+    senderAddress: Byte[20],
+    amount: Byte[32],
+    execLayerData: Byte[],
+}
+```
+
+## Ether withdrawal vouchers
+
+In SDK v1, Ether withdrawals were issued as vouchers targeting the application contract, and calling the `withdrawEther` function.
+
+```ts
+{
+    destination: applicationAddress,
+    payload: abi.encodeWithSignature("withdrawEther(address,uint256)", recipient, value),
+}
+```
+
+In SDK v2, we have removed this function in favor of a simpler way, which is to use the new `value` field added to vouchers.
+
+```ts
+{
+    destination: recipient,
+    payload: "0x",
+    value: value,
+}
+```
+
+> [!NOTE]
+> This value field can be used to call payable functions on smart contracts.
+
+## Application address
+
+In SDK v1, the application address could be sent to the machine via an input through the `DAppAddressRelay` contract.
+
+In SDK v2, however, the application address has been added to the input metadata. Therefore, it's available since the first input.
+This change allowed us to remove the `DAppAddressRelay` contract.
