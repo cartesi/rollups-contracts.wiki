@@ -55,7 +55,7 @@ In SDK v1, Ether withdrawals were issued as vouchers targeting the application c
 }
 ```
 
-In SDK v2, we have removed this function in favor of a simpler way, which is to use the new `value` field added to vouchers.
+In SDK v2, we have removed this function in favor of a simpler way, which uses the newly-added `value` field.
 
 ```ts
 {
