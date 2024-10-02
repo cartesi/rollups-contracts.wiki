@@ -160,7 +160,7 @@ function executeVoucher(
     address destination,
     bytes calldata payload,
     Proof calldata proof
-) external returns (bool);
+) external returns (bool success);
 ```
 
 In SDK v2, besides the traditional `CALL` vouchers, we've added support to `DELEGATECALL` vouchers.
@@ -214,5 +214,5 @@ So, the now-called `wasOutputExecuted` function just receives the output index.
 ```solidity
 function wasOutputExecuted(
     uint256 outputIndex
-) external view returns (bool);
+) external view returns (bool executed);
 ```
