@@ -98,29 +98,35 @@ Here is an example of a finish request response, according to the OpenAPI interf
 ## Outputs
 
 In SDK v1, the only types of verifiable outputs the machine could generate were notices and vouchers.
-Each output type was stored in different buffers inside the machine, and in different trees of the proof structure.
-With this design, adding or modifying output types would require changes throughout the SDK.
+Each output type was stored in a different buffer inside the machine, and in a different tree in the proof structure.
+With this design, adding or modifying output types would require changes that would cascade in all levels of the SDK.
 
-In SDK v2, vouchers and notices are stored in the same buffer inside the machine, and in the same tree of the proof structure.
+In SDK v2, vouchers and notices are now stored in the same buffer inside the machine, and in the same tree of the proof structure.
+They are essentially arbitrary byte arrays now!
 To distinguish between outputs of different types, they are encoded as Solidity function calls, each with its own signature.
-Any output can be validated, using the new proof structure, and only outputs of certain types can be executed.
-Which outputs can be executed depends solely on what is implemented in the application contract.
-Currently, the only executable output types are the traditional `CALL` vouchers, and the newly-added `DELEGATECALL` vouchers.
+We are very careful with hash collisions, since Solidity only uses 32 bits of entropy for function selectors.
 
-With this generalization, the API for validating and executing outputs has changed dramatically.
-Adapting to the new API, however, should be possible nevertheless.
-In the following subsections, we will go into further details.
+Now, any output can be validated, not just notices.
+We've also added a new type of executable output: `DELEGATECALL` vouchers.
+
+With this refactoring, which we call "Output Unification", the Output API has changed dramatically.
+Adapting applications to the new API, however, should be possible nevertheless.
+In the following subsections, we will go into more detail.
 
 ### Encoding
 
 Outputs are encoded as Solidity function calls.
-For supported signatures, see the [`Outputs`](https://github.com/cartesi/rollups-contracts/blob/v2.0.0-rc.9/contracts/common/Outputs.sol) interface.
+For supported signatures, see the [`Outputs`] interface.
+Encoding and decoding Solidity function call data is widely supported by Ethereum libraries.
+For JavaScript/TypeScript, we personally recommend [wevm](https://wevm.dev/) (`viem`, `wagmi`, `ABIType`).
+
+[`Outputs`]: https://github.com/cartesi/rollups-contracts/blob/v2.0.0-rc.9/contracts/common/Outputs.sol
 
 ### Proofs
 
-The proof structure, as well as validator claims, have changed significantly.
+The proof structure has changed significantly.
 However, those are internal changes which should not impact application developers.
-Just make sure, when validating or executing outputs, to use the proofs provided as-is by the GraphQL server.
+So, as long as you use the proofs as provided by the GraphQL server, you should be fine. :-)
 
 ### Validation
 
@@ -145,7 +151,7 @@ function validateOutput(
 Here, note that the `output` parameter is a Solidity-encoded function call.
 We removed the Boolean return value to avoid confusion, as it would either return `true` or revert.
 
-### Execution (action)
+### Execution
 
 In SDK v1, only vouchers could be executed through the `executeVoucher` function.
 
@@ -170,7 +176,7 @@ function executeOutput(
 Here, the `output` parameter is also the Solidity-encoded function call.
 We have also removed the Boolean return value for the same reason as for the validation entry point.
 
-### Execution (event)
+### Execution event
 
 In SDK v1, whenever a voucher was executed, a `VoucherExecution` event would be emitted.
 
@@ -191,7 +197,7 @@ Instead of a "voucher ID", the new event includes the output index, and the outp
 Notice how outputs are now fully identified by the output index, and don't rely on the input index to be unique.
 This means that output indices are ever-increasing.
 
-### Execution (check)
+### Execution check
 
 In SDK v1, one could check whether a voucher has been executed already by calling the `wasVoucherExecuted` function.
 
