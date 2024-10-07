@@ -142,6 +142,37 @@ The proof structure has changed significantly.
 However, those are internal changes which should not impact application developers.
 So, as long as you use the proofs as provided by the GraphQL server, you should be fine. :-)
 
+If you're still curious as to how the proofs have changed, here is how the proof structure looked like in SDK v1.
+We used to use the `Proof` structure in all functions that required a proof.
+
+```solidity
+struct Proof {
+    OutputValidityProof validity;
+    bytes context;
+}
+
+struct OutputValidityProof {
+    uint64 inputIndexWithinEpoch;
+    uint64 outputIndexWithinInput;
+    bytes32 outputHashesRootHash;
+    bytes32 vouchersEpochRootHash;
+    bytes32 noticesEpochRootHash;
+    bytes32 machineStateHash;
+    bytes32[] outputHashInOutputHashesSiblings;
+    bytes32[] outputHashesInEpochSiblings;
+}
+```
+
+In SDK2, we now use the following `OutputValidityProof` structure instead,
+which is a lot simpler!
+
+```solidity
+struct OutputValidityProof {
+    uint64 outputIndex;
+    bytes32[] outputHashesSiblings;
+}
+```
+
 ### Validation
 
 In SDK v1, only notices could be validated through the `validateNotice` function.
