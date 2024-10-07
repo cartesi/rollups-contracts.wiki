@@ -15,7 +15,7 @@ To identify which breaking changes might affect your application, see if any of 
 - validates notices. See the [Outputs](#outputs) section.
 - executes vouchers. See the [Outputs](#outputs) section.
 - listens to voucher execution events. See the [Outputs](#outputs) section.
-- or checks if a voucher was executed. See the [Outputs](#outputs) section.
+- checks if a voucher was executed. See the [Outputs](#outputs) section.
 
 ## ERC-20 token deposit inputs
 
