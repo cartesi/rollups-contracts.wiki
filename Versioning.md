@@ -2,16 +2,18 @@ We follow the [Semantic Versioning](https://semver.org/) specification.
 
 Based on our [[Public API]], changes can be easily categorized.
 
+Let "entity" denote an interface or a library.
+
 ## Major changes
 
-- A contract was removed or modified.
-- A deployment was removed or modified.
+- An entity was removed.
+- An entity was modified in a breaking way.
 
 ## Minor changes
 
-- A contract was added.
-- A deployment was added.
+- An entity was added.
+- An entity was modified in a non-breaking way.
 
 ## Patch changes
 
-- Everything else.
+- Other changes.
