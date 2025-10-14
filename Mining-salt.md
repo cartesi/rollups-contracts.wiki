@@ -1,4 +1,4 @@
-Since v2, all contract addresses match the pattern `0xc700...0051`.
+In version 2.0.0, all contract addresses match the pattern `0xc700...0051`.
 This decision aims to make the addresses more easily recognizable on UIs.
 We can make the address match the pattern through a technique called _salt mining_.
 Essentially, we perform a brute-force search for a salt that yields an address matching the desired pattern.
