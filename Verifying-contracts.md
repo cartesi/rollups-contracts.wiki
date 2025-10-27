@@ -2,9 +2,14 @@ After having deployed the core contracts to a network, you can verify their sour
 
 1. Clone the repository and follow its setup instructions.
 
-2. Write the Cannon deployment artifacts to a directory with the following command. Set the variables `VERSION` and `CHAIN_ID` accordingly.
+2. Write the Cannon deployment artifacts to a directory with the following command.
 
 ```sh
+# Set the following environment variables properly:
+VERSION=
+CHAIN_ID=
+
+# Then run the following command:
 pnpm cannon inspect "cartesi-rollups:$VERSION" \
     --chain-id "$CHAIN_ID" \
     --write-deployments "deployments/$CHAIN_ID"
@@ -17,7 +22,7 @@ pnpm cannon inspect "cartesi-rollups:$VERSION" \
 
 set -euo pipefail
 
-[[ $# -ge 1 ]] || (>&2 printf "Usage: $0 <chain_id> [<deployments_dir>]\nIf <deployments_dir> is unspecified, uses 'deployments/<chain_id>'\n" && exit 1)
+[[ $# -ge 1 ]] || (>&2 echo "Usage: $0 <chain_id> [<deployments_dir>]" && exit 1)
 
 chain_id=$1
 deployments_dir=${2:-deployments/$chain_id}
@@ -44,7 +49,8 @@ for contract in "${contracts[@]}"; do
 
     address=$(jq -r '.address' "$json_file")
 
-    [[ "$address" =~ ^0x[0-9a-fA-F]{40}$ ]] || (>&2 echo "Address for $contract is ill-formed: '$address'." && exit 1)
+    [[ "$address" =~ ^0x[0-9a-fA-F]{40}$ ]] || \
+        (>&2 echo "Address for $contract is ill-formed: '$address'." && exit 1)
 
     echo "🔍 Verifying $contract at $address..."
 
