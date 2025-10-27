@@ -2,10 +2,12 @@ After having deployed the core contracts to a network, you can verify their sour
 
 1. Clone the repository and follow its setup instructions.
 
-2. Write the Cannon deployment artifacts to a directory with the following command. Set the variable `CHAIN_ID` accordingly.
+2. Write the Cannon deployment artifacts to a directory with the following command. Set the variables `VERSION` and `CHAIN_ID` accordingly.
 
 ```sh
-pnpm cannon inspect cartesi-rollups:2.0.0 --chain-id $CHAIN_ID --write-deployments deployments/$CHAIN_ID
+pnpm cannon inspect "cartesi-rollups:$VERSION" \
+    --chain-id "$CHAIN_ID" \
+    --write-deployments "deployments/$CHAIN_ID"
 ```
 
 3. Create a Shell script with the following contents.
