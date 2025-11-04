@@ -2,20 +2,24 @@ After having deployed the core contracts to a network, you can verify their sour
 
 1. Clone the repository and follow its setup instructions.
 
-2. Write the Cannon deployment artifacts to a directory with the following command.
+2. Create a Shell script named `download.sh` with the following contents.
 
 ```sh
-# Set the following environment variables properly:
-VERSION=
-CHAIN_ID=
+#!/usr/bin/env bash
 
-# Then run the following command:
-pnpm cannon inspect "cartesi-rollups:$VERSION" \
-    --chain-id "$CHAIN_ID" \
-    --write-deployments "deployments/$CHAIN_ID"
+set -euo pipefail
+
+[ $# -ge 2 ] || (>&2 echo "Usage: $0 <version> <chain-id>" && exit 1)
+
+version=$1
+chain_id=$2
+
+pnpm cannon inspect "cartesi-rollups:$version" \
+    --chain-id "$chain_id" \
+    --write-deployments "deployments/$chain_id"
 ```
 
-3. Create a Shell script with the following contents.
+3. Create a Shell script named `verify.sh` with the following contents.
 
 ```bash
 #!/usr/bin/env bash
@@ -90,8 +94,9 @@ done
 export ETHERSCAN_API_KEY=
 ```
 
-5. Run the Shell script.
+5. Run the Shell scripts.
 
 ```sh
+./download.sh $VERSION $CHAIN_ID
 ./verify.sh $CHAIN_ID
 ```
