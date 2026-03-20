@@ -2,7 +2,7 @@ We follow the [Semantic Versioning](https://semver.org/) specification.
 
 Based on our [[Public API]], changes can be easily categorized.
 
-Let "entity" denote an interface or a library.
+Let "entity" denote a contract, an interface, a function, an error, or an event.
 
 ## Major changes
 
