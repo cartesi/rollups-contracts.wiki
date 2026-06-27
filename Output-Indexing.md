@@ -184,7 +184,7 @@ Executes a generic `CALL` instruction from the context of the application contra
 - `arg1`: `bytes32(uint256(uint160(recipient)))`
 - `arg2`: `bytes32(uint256(uint160(token)))`
 - `arg3` (optional): Application-specific
-- `data`: `abi.encode(tokenIds, values)`
+- `data`: `abi.encode(tokenIdsAndValues)`
 
 ## 4. Contract Impact
 
