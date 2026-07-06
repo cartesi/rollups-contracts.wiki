@@ -17,182 +17,142 @@ The Rollups Node JSON-RPC request `cartesi_listOutputs` allows listing outputs e
 }
 ```
 
-However, for some basic use cases, the filtering options available are not enough. One classic example is filtering vouchers by recipient address. For Ether transfers, we can filter vouchers by destination address, as shown in the example above. However, for other asset types, the recipient address is buried in the voucher payload, which the node cannot properly index. In order for the Rollups Node to properly index outputs, they must have a top-level structure with indexed fields at known offsets. Rest assured, any arbitrary byte array would still be accepted as output by the Rollups Node and validated by the Rollups Contracts. However, arbitrary byte arrays might not leverage the indexing capabilities provided by the Rollups Node.
+However, for some basic use cases, the filtering options available are not enough. One classic example is filtering vouchers by recipient address. For Ether transfers, we can filter vouchers by destination address, as shown in the example above. However, for other asset types, the recipient address is buried in the voucher payload, which the node cannot properly index. In order for the Rollups Node to properly index other asset-transfer outputs, they must have a top-level structure with indexable fields at known offsets. Rest assured, any arbitrary byte array would still be accepted as output by the Rollups Node and validated by the Rollups Contracts.
 
-## 2. Top-Level Structure and Encoding
+## 2. Changes to the Output Interface
 
-Outputs contain an array of 1-4 arguments and a binary payload. Arguments are 32-byte values meant for indexing, while the data field encodes non-indexed information. Outputs can be filtered by equality checks on arguments, as in "List all outputs with A as arg #0 and B as arg #1". Indexed outputs are still encoded as Solidity function calls, although the set of valid function signatures is now restricted to a small family of four:
+In order to properly index fields related to asset transfers, the Cartesi Rollups and Cartesi Machine Emulator development teams have agreed with the addition of proper asset-transfer output types for ERC-20, ERC-721, and ERC-1155. Vouchers (which were renamed as CALL vouchers for added clarity) still enable Ether transfers and general on-chain interaction with other contracts. DELEGATECALL vouchers were removed, as they were mainly used for safe ERC-20 transfers, which are now fully supported as first-class citizens in the output interface. Furthermore, a 32-byte field was added to each canonical output type for application-specific metadata.
 
 ```solidity
-function Output1(bytes32[1] calldata args, bytes calldata data) external;
-function Output2(bytes32[2] calldata args, bytes calldata data) external;
-function Output3(bytes32[3] calldata args, bytes calldata data) external;
-function Output4(bytes32[4] calldata args, bytes calldata data) external;
+struct Erc1155TransferItem { uint256 tokenId; uint256 value; }
+
+function Notice                (bytes32 appContext, bytes calldata payload) external;
+function CallVoucher           (bytes32 appContext, address destination, uint256 value, bytes calldata payload) external;
+function Erc20Transfer         (bytes32 appContext, address recipient, address token, uint256 value) external;
+function Erc721Transfer        (bytes32 appContext, address recipient, address token, uint256 tokenId) external;
+function Erc1155Transfer       (bytes32 appContext, address recipient, address token, uint256 tokenId, uint256 value) external;
+function Erc1155BatchTransfer  (bytes32 appContext, address recipient, address token, Erc1155TransferItem[] calldata items) external;
 ```
 
-The encoding of an output with `N` arguments starts with a 4-byte function selector (the first 4 bytes of the Keccak-256 hash of the string `OutputN(bytes32[N],bytes)`), followed by `args` and `data` encoded in accordance to the standard Solidity ABI. Since `args` is a fixed-size array of 32-byte values, its elements (`arg0`, `arg1`, ..., `arg{N-1}`) sit inline immediately after the function selector. In contrast, since `data` is a variable-length `bytes` value, its contents are right-padded with the least amount of zeroes that makes its size a multiple of 32 bytes, and prefixed with a 32-byte offset (which is a constant for each function) and a 32-byte length. Note that Solidity is being used in this context merely as an interface description language (IDL). These functions are not implemented by any smart contract that is part of the Rollups Contracts suite.
+The encoding follows the [Solidity Contract ABI](https://docs.soliditylang.org/en/v0.8.35/abi-spec.html) for function calls: 4-byte selector, then one 32-byte word per head parameter, with dynamic `bytes` parameters encoded as an offset word in the head followed by a length word and padded data in the tail. Note the array of `Erc1155TransferItem` structs canonicalizes to `(uint256,uint256)[]`.
 
-| 0xaed682a1 (Output1) | arg0 | 0x40 (offset) | length | data |
+**Notice** — `Notice(bytes32,bytes)`
+
+| 0xdd2a7453 (Notice) | appContext | 0x40 (offset) | length | payload |
 |---|---|---|---|---|
 | 4 bytes | 32 bytes | 32 bytes | 32 bytes | $32 \cdot \left\lceil \frac{\text{length}}{32} \right\rceil$ bytes |
 
-| 0x50b41f12 (Output2) | arg0 | arg1 | 0x60 (offset) | length | data |
-|---|---|---|---|---|---|
-| 4 bytes | 32 bytes | 32 bytes | 32 bytes | 32 bytes | $32 \cdot \left\lceil \frac{\text{length}}{32} \right\rceil$ bytes |
+**CallVoucher** — `CallVoucher(bytes32,address,uint256,bytes)`
 
-| 0x1cd62f99 (Output3) | arg0 | arg1 | arg2 | 0x80 (offset) | length | data |
+| 0x6062d5e2 (CallVoucher) | appContext | destination | value | 0x80 (offset) | length | payload |
 |---|---|---|---|---|---|---|
 | 4 bytes | 32 bytes | 32 bytes | 32 bytes | 32 bytes | 32 bytes | $32 \cdot \left\lceil \frac{\text{length}}{32} \right\rceil$ bytes |
 
-| 0x77edf709 (Output4) | arg0 | arg1 | arg2 | arg3 | 0xa0 (offset) | length | data |
-|---|---|---|---|---|---|---|---|
-| 4 bytes | 32 bytes | 32 bytes | 32 bytes | 32 bytes | 32 bytes | 32 bytes | $32 \cdot \left\lceil \frac{\text{length}}{32} \right\rceil$ bytes |
+**Erc20Transfer** — `Erc20Transfer(bytes32,address,address,uint256)` (fully static, no tail)
 
-The selector picks the argument count, and argument offsets are therefore uniform across every envelope that has that argument:
+| 0xcd5bd08c (Erc20Transfer) | appContext | recipient | token | value |
+|---|---|---|---|---|
+| 4 bytes | 32 bytes | 32 bytes | 32 bytes | 32 bytes |
 
-| Field | Byte range (1-indexed) | Present in |
-|---|---|---|
-| Function selector | `1..4` | all |
-| `arg0` | `5..36` | `Output1`..`Output4` |
-| `arg1` | `37..68` | `Output2`..`Output4` |
-| `arg2` | `69..100` | `Output3`..`Output4` |
-| `arg3` | `101..132` | `Output4` |
+**Erc721Transfer** — `Erc721Transfer(bytes32,address,address,uint256)`
 
-Meanwhile, the offset, length, and data fields, present in all indexed outputs, have different byte ranges for each function signature.
+| 0xc48121fd (Erc721Transfer) | appContext | recipient | token | tokenId |
+|---|---|---|---|---|
+| 4 bytes | 32 bytes | 32 bytes | 32 bytes | 32 bytes |
 
-| Function name | Offset byte range (1-indexed) | Length byte range (1-indexed) | Data byte range (1-indexed) |
-|---|---|---|---|
-| `Output1` | `37..68` | `69..100` | `101..` |
-| `Output2` | `69..100` | `101..132` | `133..` |
-| `Output3` | `101..132` | `133..164` | `165..` |
-| `Output4` | `133..164` | `165..196` | `197..` |
+**Erc1155Transfer** — `Erc1155Transfer(bytes32,address,address,uint256,uint256)`
 
-The Rollups Node can check the offset and length fields for consistency and fallback to handling output as an opaque blob on failure. For example: `Output1` cannot have an `offset` different from `0x40`, and the size of the whole `Output1` output must be `100 + 32*ceil(length/32)`. Moreover, `data` must be padded to the smallest multiple of 32 bytes no smaller than `length`.
+| 0xba112f83 (Erc1155Transfer) | appContext | recipient | token | tokenId | value |
+|---|---|---|---|---|---|
+| 4 bytes | 32 bytes | 32 bytes | 32 bytes | 32 bytes | 32 bytes |
 
-## 3. Canonical Output Encoding
+**Erc1155BatchTransfer** — `Erc1155BatchTransfer(bytes32,address,address,(uint256,uint256)[])`
 
-This section specifies how canonical outputs are encoded in the new format, and introduces new asset-transfer executable outputs with indexed asset-specific fields. The application contract will understand the canonical executable outputs and execute them in-line.
+The array element is a static tuple (two `uint256` values), so each item occupies exactly 64 bytes in the tail, with no per-item offsets:
 
-Instead of the 4-byte selector, we now use `arg0` to identify the output kind. In order to avoid collisions, we use the Keccak-256 hash of descriptive strings as `arg0`. Below are all descriptive strings used and their hashes.
+| 0x2d5a3c2e (Erc1155BatchTransfer) | appContext | recipient | token | 0x80 (offset) | length | items |
+|---|---|---|---|---|---|---|
+| 4 bytes | 32 bytes | 32 bytes | 32 bytes | 32 bytes | 32 bytes | $64 \cdot \text{length}$ bytes |
 
-```solidity
-// 0xe4f5829fb698a59fba2cf6128b6bf1e8ce1dc09d271c55b787781bd415db8eed
-bytes32 constant NOTICE = keccak256("cartesi.output.v1.notice"); 
+Two details worth noting: the offsets (0x40, 0x80) are measured from the start of the arguments (just after the selector) and equal 32 × (number of head words). For `Erc1155BatchTransfer`, `length` is the item count rather than a byte count, so the tail size is exactly 64 × (number of items) with no padding ceiling needed — each `Erc1155TransferItem` lays out as `tokenId` followed by `value`, 32 bytes each.
 
-// 0xd515b20044ba3bb84cfce3004f8b64ee11fb8ca22f936e4bc25a65e4b2133120
-bytes32 constant CALL_VOUCHER = keccak256("cartesi.output.v1.call-voucher"); 
+## 3. Output Semantics
 
-// 0x0aee4bb11857d8ad0054824e55c20c8904f13d1d06da54603de2aada50555484
-bytes32 constant ERC20_TRANSFER = keccak256("cartesi.output.v1.erc20-transfer"); 
-
-// 0xe193e9e84bbdcc6f38aa95abb77afa3c00ab0e7e968803cb65fc636b428e4fad
-bytes32 constant ERC721_TRANSFER = keccak256("cartesi.output.v1.erc721-transfer"); 
-
-// 0x215e4e53412c5e8dbc6f458ba04e08a5420b6fde887e062f52ca008867073710
-bytes32 constant ERC1155_SINGLE_TRANSFER = keccak256("cartesi.output.v1.erc1155-single-transfer"); 
-
-// 0xacb78f74c14ee09ed60b72d40e226f6b9935acd71fab6dbec717dfff2b7bb85f
-bytes32 constant ERC1155_BATCH_TRANSFER = keccak256("cartesi.output.v1.erc1155-batch-transfer"); 
-```
-
-In this text, we will use the constant names as a shorthand for their values. Besides `arg0`, some canonical outputs also use `arg1` and `arg2` for protocol-level indexing purposes. Vouchers, for instance, use `arg1` for indexing the destination address. Meanwhile, some arguments are unused and therefore free for applications to use for their own purposes. If an application wishes to emit a canonical output with extra arguments, they must use a larger envelope and use the arguments after the protocol-level ones. For example: a notice with one extra argument will use envelope `Output2` (instead of `Output1`) and place the extra argument at `arg1` (after the already taken `arg0`). Note that `arg0` and `data` are unchanged. The same could be done for executable outputs, and the application contract would seamlessly decode an envelope larger than the canonical one.
+This section specifies the semantics of each canonical output.
 
 ### 3.1. Notice
 
-- `payload`: `bytes` - Arbitrary notice payload
+- `appContext`: `bytes32` - Application-specific (indexed)
+- `payload`: `bytes` - Application-specific
 
-Generic piece of information. Now encoded as:
-
-- Envelopes: `Output1`..`Output4`
-- `arg0`: `NOTICE`
-- `arg1` (optional): Application-specific
-- `arg2` (optional): Application-specific
-- `arg3` (optional): Application-specific
-- `data`: `payload`
+Generic piece of non-executable information.
 
 ### 3.2. CALL Voucher
 
-- `destination`: `address` - The address that will be called
+- `appContext`: `bytes32` (indexed) - Application-specific
+- `destination`: `address` (indexed) - The address that will be called
 - `value`: `uint256` - The amount of Wei to be transferred through the call
 - `payload`: `bytes` - The payload, which—in the case of Solidity contracts—encodes a function call
 
-Executes a generic `CALL` instruction from the context of the application contract. When value is non-zero and payload is empty, it can be used to transfer Ether to the destination. Just like before, we can filter CALL vouchers by destination address (now encoded as `arg1`). Vouchers were renamed to CALL vouchers to clarify the underlying EVM opcode that is executed. They are now encoded like so:
-
-- Envelopes: `Output2`..`Output4`
-- `arg0`: `CALL_VOUCHER`
-- `arg1`: `bytes32(uint256(uint160(destination)))`
-- `arg2` (optional): Application-specific
-- `arg3` (optional): Application-specific
-- `data`: `abi.encode(value, payload)`
+Executes a generic `CALL` instruction from the context of the application contract, ensuring it succeeds, or propagating any error otherwise. When value is non-zero and payload is empty, it can be used to transfer Ether to the destination. Just like before, we can filter CALL vouchers by target address. Vouchers were renamed to CALL vouchers to clarify the underlying EVM opcode that is executed.
 
 ### 3.3. ERC-20 Transfer
 
-- `recipient`: `address` - The address of the Ethereum account that will receive the ERC-20 token(s)
-- `token`: `address` - The address of the ERC-20 token contract
+- `appContext`: `bytes32` (indexed) - Application-specific
+- `recipient`: `address` (indexed) - The address of the Ethereum account that will receive the ERC-20 token(s)
+- `token`: `address` (indexed) - The address of the ERC-20 token contract
 - `value`: `uint256` - The amount of ERC-20 tokens to be transferred to the recipient
 
-(New!) Transfers ERC-20 token(s) locked in the application contract to an Ethereum account. More precisely, it calls `IERC20(token).transfer(recipient, value)` and ensures either nothing (empty return data) or `true` is returned. We can filter them by recipient address and by token contract address.
-
-- Envelopes: `Output3`..`Output4`
-- `arg0`: `ERC20_TRANSFER`
-- `arg1`: `bytes32(uint256(uint160(recipient)))`
-- `arg2`: `bytes32(uint256(uint160(token)))`
-- `arg3` (optional): Application-specific
-- `data`: `abi.encode(value)`
+(New!) Transfers ERC-20 token(s) locked in the application contract to an Ethereum account. More precisely, it calls `IERC20(token).transfer(recipient, value)` and ensures `true` is returned.
 
 ### 3.4. ERC-721 Transfer
 
-- `recipient`: `address` - The address of the Ethereum account that will receive the ERC-721 token
-- `token`: `address` - The address of the ERC-721 token contract
-- `tokenId`: `uint256` - The ID of ERC-721 token to be transferred to the recipient
+- `appContext`: `bytes32` (indexed) - Application-specific
+- `recipient`: `address` (indexed) - The address of the Ethereum account that will receive the ERC-721 token
+- `token`: `address` (indexed) - The address of the ERC-721 token contract
+- `tokenId`: `uint256` (indexed) - The ID of ERC-721 token to be transferred to the recipient
 
-(New!) Transfers an ERC-721 token locked in the application contract to an Ethereum account. More precisely, it calls `IERC721(token).safeTransferFrom(appContract, recipient, tokenId)`. We can filter them by recipient address and by token contract address.
+(New!) Transfers an ERC-721 token locked in the application contract to an Ethereum account. More precisely, it calls `IERC721(token).safeTransferFrom(appContract, recipient, tokenId)`.
 
-- Envelope: `Output3`..`Output4`
-- `arg0`: `ERC721_TRANSFER`
-- `arg1`: `bytes32(uint256(uint160(recipient)))`
-- `arg2`: `bytes32(uint256(uint160(token)))`
-- `arg3` (optional): Application-specific
-- `data`: `abi.encode(tokenId)`
+### 3.5. ERC-1155 Transfer
 
-### 3.5. ERC-1155 Single Transfer
-
-- `recipient`: `address` - The address of the Ethereum account that will receive the ERC-1155 token(s)
-- `token`: `address` - The address of the ERC-1155 token contract
-- `tokenId`: `uint256` - The ID of ERC-1155 token(s) to be transferred to the recipient
+- `appContext`: `bytes32` (indexed) - Application-specific
+- `recipient`: `address` (indexed) - The address of the Ethereum account that will receive the ERC-1155 token(s)
+- `token`: `address` (indexed) - The address of the ERC-1155 token contract
+- `tokenId`: `uint256` (indexed) - The ID of ERC-1155 token(s) to be transferred to the recipient
 - `value`: `uint256` - The amount of ERC-1155 tokens to be transferred to the recipient
 
-(New!) Transfers ERC-1155 token(s) of a single ID locked in the application contract to an Ethereum account. More precisely, it calls `IERC1155(token).safeTransferFrom(appContract, recipient, tokenId, value, "")`. We can filter them by recipient address and by token contract address.
-
-- Envelope: `Output3`..`Output4`
-- `arg0`: `ERC1155_SINGLE_TRANSFER`
-- `arg1`: `bytes32(uint256(uint160(recipient)))`
-- `arg2`: `bytes32(uint256(uint160(token)))`
-- `arg3` (optional): Application-specific
-- `data`: `abi.encode(tokenId, value)`
+(New!) Transfers ERC-1155 token(s) of the same ID locked in the application contract to an Ethereum account. More precisely, it calls `IERC1155(token).safeTransferFrom(appContract, recipient, tokenId, value, "")`.
 
 ### 3.6. ERC-1155 Batch Transfer
 
-- `recipient`: `address` - The address of the Ethereum account that will receive the ERC-1155 token(s)
-- `token`: `address` - The address of the ERC-1155 token contract
-- `tokenIdsAndValues`: `(uint256,uint256)[]` - The IDs and amounts of ERC-1155 token(s) to be transferred to the recipient
+- `appContext`: `bytes32` (indexed) - Application-specific
+- `recipient`: `address` (indexed) - The address of the Ethereum account that will receive the ERC-1155 token(s)
+- `token`: `address` (indexed) - The address of the ERC-1155 token contract
+- `items`: `(uint256,uint256)[]` - The IDs and amounts of ERC-1155 token(s) to be transferred to the recipient
 
-(New!) Transfers ERC-1155 token(s) of multiple IDs locked in the application contract to an Ethereum account. More precisely, it unzips `tokenIdsAndValues` into `tokenIds` and `values`, two separate arrays of `uint256` values, and calls `IERC1155(token).safeBatchTransferFrom(appContract, recipient, tokenIds, values, "")`. We can filter them by recipient address and by token contract address.
+(New!) Transfers ERC-1155 token(s) of multiple IDs locked in the application contract to an Ethereum account. More precisely, it unzips `items` into two separate arrays of `uint256` values (`tokenIds` and `values`), and calls `IERC1155(token).safeBatchTransferFrom(appContract, recipient, tokenIds, values, "")`.
 
-- Envelopes: `Output3`..`Output4`
-- `arg0`: `ERC1155_BATCH_TRANSFER`
-- `arg1`: `bytes32(uint256(uint160(recipient)))`
-- `arg2`: `bytes32(uint256(uint160(token)))`
-- `arg3` (optional): Application-specific
-- `data`: `abi.encode(tokenIdsAndValues)`
+## 4. Impact
 
-## 4. Contract Impact
+This feature requires a few changes to the following components:
 
-This feature introduces breaking changes in the Rollups Contracts Output ABI.
+- Rollups Contracts:
+  - Update `Outputs` interface
+  - Update implementation of `executeOutput` in `Application` contract
+  - Remove safe ERC-20 transfer contract (only used as DELEGATECALL voucher target)
+  - Update implementation of `buildWithdrawalOutput` in `UsdWithdrawalOutputBuilder` contract
+  - Update implementation of `buildRefundOutput` in `RefundOutputBuilder` contract
+  - Update tests
+  - Update deployment scripts
 
-| Contract | Impact |
-|---|---|
-| `common/Outputs.sol` | Replace the three output functions with the `Output1`..`Output4` top-level envelopes and define the canonical output `arg0` values. |
-| `dapp/Application.sol` | Match the `Output1`..`Output4` selector, decode `(bytes32[N] args, bytes data)`, match `arg0`, and perform each executable output. |
-| `withdrawal/UsdWithdrawalOutputBuilder.sol` | Encode ERC-20 transfer output in new format. |
-| `refund/RefundOutputBuilder.sol` | Encode refund outputs in new format. |
+- Cartesi Machine Tools Library (libcmt):
+  - Update interface
+  - Update implementation
+  - Update tests
+
+- Rollups Node:
+  - Update JSON-RPC schema
+  - Update `cartesi_getOutput` and `cartesi_listOutputs` JSON-RPC request handling
+  - Update database indexes for the canonical output types
+  - Update tests
